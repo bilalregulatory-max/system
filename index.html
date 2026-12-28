@@ -3384,8 +3384,20 @@ button{min-height:35px}
 </style>
 <nav class="vr-mobilebar" aria-label="REGULATORY downloads">
  <button id="vr-download-completed" class="vr-primary" type="button" title="Download completed tasks as CSV">⬇ Download Completed Tasks</button>
- <button id="vr-install-pwa" type="button" title="Download the REGULATORY desktop HTML app" class="vr-primary">💻 Download REGULATORY Desktop</button>
+ <button id="vr-install-pwa" type="button" title="Install REGULATORY on this device" class="vr-primary">📲 Install REGULATORY</button>
 </nav>
+<aside id="vr-install-help" class="vr-install-help" role="status" aria-live="polite" hidden>
+  <button type="button" id="vr-install-help-close" class="vr-install-help-close" aria-label="Close installation instructions">×</button>
+  <strong>Install REGULATORY</strong>
+  <p id="vr-install-help-message"></p>
+</aside>
+<style id="vr-install-help-styles">
+.vr-install-help[hidden]{display:none!important}
+.vr-install-help{position:fixed;z-index:10009;bottom:calc(89px + env(safe-area-inset-bottom,0px));right:12px;left:12px;max-width:440px;margin:0 auto;padding:17px 43px 17px 17px;background:#f4faff;color:#123c82;border:1px solid #a4c8e6;border-radius:14px;box-shadow:0 9px 35px #10245045;font:14px/1.5 'Segoe UI',Arial,sans-serif}
+.vr-install-help p{margin:7px 0 0}.vr-install-help-close{position:absolute;right:9px;top:7px;border:0;background:transparent;color:#123c82;font-size:26px;cursor:pointer}
+#vr-install-pwa:disabled{opacity:.75;cursor:default}
+</style>
+
 <div id="vr-mobile-toast" class="vr-mobile-toast" role="status" aria-live="polite"></div>
 <script id="vr-github-mobile-support">
 (function(){
@@ -3442,20 +3454,83 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 
 
 <script id="vr-pwa-install-desktop">
-(function(){
-'use strict';
-const btn=document.getElementById('vr-install-pwa');
-if(!btn)return;
-btn.addEventListener('click',()=>{
- try{
-  const html='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
-  const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
-  const a=document.createElement('a');
-  a.href=url;a.download='REGULATORY_Desktop.html';a.style.display='none';
-  document.body.appendChild(a);a.click();
-  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},60000);
- }catch(err){alert('Desktop download failed: '+err.message);}
-});
+(function () {
+  'use strict';
+  const btn = document.getElementById('vr-install-pwa');
+  const guide = document.getElementById('vr-install-help');
+  const message = document.getElementById('vr-install-help-message');
+  const close = document.getElementById('vr-install-help-close');
+  if (!btn || !guide || !message || !close) return;
+
+  let deferredPrompt = null;
+  const standalone = () =>
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    navigator.standalone === true;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const android = /Android/i.test(navigator.userAgent);
+
+  function hideGuide() { guide.hidden = true; }
+  function showGuide() {
+    const secure = location.protocol === 'https:' || location.hostname === 'localhost';
+    if (!secure) {
+      message.textContent = 'To install REGULATORY, open its HTTPS website in your browser. A downloaded HTML file (file://) cannot install itself as a PWA.';
+    } else if (ios) {
+      message.textContent = 'In Safari, tap Share (square with up arrow), then Add to Home Screen, then Add. On some iOS versions you may see Open as Web App.';
+    } else if (android) {
+      message.textContent = 'In Chrome or Edge, tap the browser menu (⋮), then Add to Home screen or Install app, and confirm. The browser may need a moment to recognize this PWA.';
+    } else {
+      message.textContent = 'In Chrome or Edge, use the Install icon in the address bar or open the browser menu and select Install REGULATORY / Install app. Your browser controls installation.';
+    }
+    guide.hidden = false;
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    btn.disabled = false;
+    btn.textContent = '📲 Install REGULATORY';
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    hideGuide();
+    btn.textContent = '✓ REGULATORY Installed';
+    btn.disabled = true;
+  });
+
+  close.addEventListener('click', hideGuide);
+  btn.addEventListener('click', async () => {
+    if (standalone()) {
+      btn.textContent = '✓ REGULATORY Installed';
+      btn.disabled = true;
+      return;
+    }
+    if (!deferredPrompt) {
+      showGuide();
+      return;
+    }
+    const promptEvent = deferredPrompt;
+    deferredPrompt = null; // This event can be used only once.
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        hideGuide();
+        btn.textContent = '✓ Installation requested';
+      } else {
+        btn.textContent = '📲 Install REGULATORY';
+      }
+    } catch (err) {
+      btn.textContent = '📲 Install REGULATORY';
+      showGuide();
+    }
+  });
+
+  if (standalone()) {
+    btn.textContent = '✓ REGULATORY Installed';
+    btn.disabled = true;
+  }
 })();
 </script>
 
