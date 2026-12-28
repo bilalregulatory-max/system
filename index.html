@@ -239,7 +239,13 @@ seedUsers.push({id:'ceo',name:'Regulatory Director',role:'ceo',dept:'Regulatory 
 departments.filter(d=>d[0]!=='Regulatory Affairs').forEach((d,i)=>seedUsers.push({id:'head'+i,name:d[0]+' Head',role:'manager',dept:d[0]}));
 const seed={users:seedUsers,tasks:[mk('RA-1001','Review & Verify Uzbekistan Certificates','emp','Regulatory Affairs','High',60),mk('RA-1002','Update Product-wise Registration Status','emp','Regulatory Affairs','Medium',90)],events:[],requests:[],reports:[]};
 let db;try{db=JSON.parse(localStorage.getItem('vision-regulatory-system-v2'))||structuredClone(seed)}catch{db=structuredClone(seed)}
-db.reports??=[];let me=null,page='home',deptFilter='',tab='To Do',handler=null,search='';const save=()=>{try{localStorage.setItem('vision-regulatory-system-v2',JSON.stringify(db))}catch{alert('Browser storage unavailable; changes may not survive reload.')}};
+db.reports??=[];
+try{
+ if(!localStorage.getItem('vision-regulatory-system-v2')){
+  localStorage.setItem('vision-regulatory-system-v2',JSON.stringify(db));
+ }
+}catch(e){console.warn('Local browser storage unavailable:',e);}
+let me=null,page='home',deptFilter='',tab='To Do',handler=null,search='';const save=()=>{try{localStorage.setItem('vision-regulatory-system-v2',JSON.stringify(db))}catch{alert('Browser storage unavailable; changes may not survive reload.')}};
 const user=id=>db.users.find(u=>u.id===id), boss=()=>me&&['admin','manager','supervisor'].includes(me.role), visible=()=>!me||me.role==='customer'?[]:db.tasks.filter(t=>['admin','ceo'].includes(me.role)||(['manager','supervisor'].includes(me.role)?t.dept===me.dept&&(me.role==='manager'||t.supervisor===me.id||t.owner===me.id):t.owner===me.id));
 const own=()=>visible().filter(t=>t.owner===me?.id), secs=t=>t.seconds+(t.started?Math.max(0,Math.floor((Date.now()-t.started)/1000)):0), fmt=s=>[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');
 const event=(action,detail)=>{db.events.unshift({at:Date.now(),actor:me?.name||'Public',dept:me?.dept||'',action,detail});save()};
@@ -3362,7 +3368,7 @@ button{min-height:35px}
 .vr-mobile-toast[data-open="true"]{display:block}
 .vr-mobilebar button:focus-visible{outline:3px solid #00a4d1;outline-offset:2px}
 @media(max-width:700px){
-  .vr-mobilebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-left:8px;padding-right:8px}
+  .vr-mobilebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-left:8px;padding-right:8px}
   .vr-mobilebar button{width:100%;padding:8px 4px;font-size:11px;min-width:0;white-space:normal;line-height:1.2}
   body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
   .layout,.main,.panel,.hub,.hubcol,.module,header,footer{min-width:0;max-width:100%}
@@ -3376,61 +3382,57 @@ button{min-height:35px}
 @media(max-width:390px){.vr-mobilebar button{font-size:10px}}
 @media print{.vr-mobilebar,.vr-mobile-toast{display:none!important}body{padding-bottom:0!important}}
 </style>
-<nav class="vr-mobilebar" aria-label="Mobile file tools">
- <button id="vr-backup" class="vr-primary" type="button" title="Download all browser data as a JSON backup">⬇ Backup data</button>
- <button id="vr-restore" type="button" title="Restore a previously downloaded JSON backup">⬆ Restore data</button>
- 
-<button id="vr-install-pwa" type="button" title="Install this app on your phone or computer" class="vr-primary">📲 Install REGULATORY</button>
- <input id="vr-restore-file" class="vr-file" type="file" accept=".json,application/json" aria-label="Choose JSON backup">
+<nav class="vr-mobilebar" aria-label="REGULATORY downloads">
+ <button id="vr-download-completed" class="vr-primary" type="button" title="Download completed tasks as CSV">⬇ Download Completed Tasks</button>
+ <button id="vr-install-pwa" type="button" title="Download the REGULATORY desktop HTML app" class="vr-primary">💻 Download REGULATORY Desktop</button>
 </nav>
 <div id="vr-mobile-toast" class="vr-mobile-toast" role="status" aria-live="polite"></div>
 <script id="vr-github-mobile-support">
 (function(){
 'use strict';
 const KEY='vision-regulatory-system-v2';
-const $vr=id=>document.getElementById(id);
+const get=id=>document.getElementById(id);
 let timer;
 function note(msg){
- const t=$vr('vr-mobile-toast');t.textContent=msg;t.dataset.open='true';
+ const t=get('vr-mobile-toast');
+ if(!t){alert(msg);return;}
+ t.textContent=msg;t.dataset.open='true';
  clearTimeout(timer);timer=setTimeout(()=>t.dataset.open='false',4800);
 }
 function download(blob,name){
  const url=URL.createObjectURL(blob);
- const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';
+ const a=document.createElement('a');
+ a.href=url;a.download=name;a.style.display='none';
  document.body.appendChild(a);a.click();
  setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},60000);
 }
-$vr('vr-backup').addEventListener('click',()=>{
+function csvCell(value){
+ let v=String(value??'');
+ if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
+ return '"'+v.replace(/"/g,'""')+'"';
+}
+get('vr-download-completed').addEventListener('click',()=>{
  try{
   const raw=localStorage.getItem(KEY);
-  if(!raw){note('No locally saved data to back up yet.');return}
-  const parsed=JSON.parse(raw);
-  if(!parsed||!Array.isArray(parsed.users)||!Array.isArray(parsed.tasks))
-   throw Error('Saved data is not in the expected format.');
-  const stamp=new Date().toISOString().slice(0,10);
-  download(new Blob([JSON.stringify({format:'vision-regulatory-backup',version:1,exportedAt:new Date().toISOString(),data:parsed},null,2)],{type:'application/json'}),
-   'vision-regulatory-backup-'+stamp+'.json');
-  note('Backup downloaded. Keep it private: it may contain sensitive records.');
- }catch(e){note('Backup failed: '+e.message)}
-});
-$vr('vr-restore').addEventListener('click',()=>{const input=$vr('vr-restore-file');input.value='';input.click()});
-$vr('vr-restore-file').addEventListener('change',async e=>{
- const f=e.target.files&&e.target.files[0];if(!f)return;
- if(f.size>20*1024*1024){note('Backup exceeds 20 MB; no changes made.');return}
- try{
-  const parsed=JSON.parse(await f.text());
-  if(parsed.format!=='vision-regulatory-backup'||parsed.version!==1)
-    throw Error('Please choose a REGULATORY backup JSON file.');
-  const data=parsed.data;
-  if(!data||typeof data!=='object'||!Array.isArray(data.users)||!Array.isArray(data.tasks))
-    throw Error('Backup data is invalid.');
-  if(!confirm('Replace all REGULATORY data in THIS browser with this backup? Current local data will be overwritten.'))
-    return;
-  const encoded=JSON.stringify(data);
-  localStorage.setItem(KEY,encoded);
-  note('Backup restored. Reloading…');
-  setTimeout(()=>location.reload(),350);
- }catch(err){note('Restore failed: '+err.message)}
+  if(!raw){note('No saved tasks found in this browser.');return;}
+  const data=JSON.parse(raw);
+  if(!data||!Array.isArray(data.tasks)) throw Error('Task data is unavailable.');
+  const completed=data.tasks.filter(t=>t&&String(t.status||'').trim().toLowerCase()==='completed');
+  if(!completed.length){note('No completed tasks to download yet.');return;}
+  const users=Array.isArray(data.users)?data.users:[];
+  const person=id=>users.find(u=>u.id===id)?.name||'';
+  const rows=[['Task ID','Task','Department','Assigned to','Created by','Status','Priority','Due date','Created at','Completed at','Time spent (seconds)','Notes','Description']];
+  for(const t of completed) rows.push([
+   t.id,t.title,t.dept,person(t.owner),person(t.createdBy),t.status,t.priority||'',
+    t.due||'',t.createdAt?new Date(t.createdAt).toISOString():'',
+    (Array.isArray(t.history)?t.history:[]).filter(h=>String(h.status||h.action||'').toLowerCase().includes('complet')).map(h=>h.at||h.date||h.time||'').filter(Boolean).pop()||'',
+    t.seconds||0,t.note||'',t.description||t.desc||''
+  ]);
+  const csv='\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');
+  download(new Blob([csv],{type:'text/csv;charset=utf-8'}),
+    'REGULATORY_Completed_Tasks_'+new Date().toISOString().slice(0,10)+'.csv');
+  note('Downloaded '+completed.length+' completed task'+(completed.length===1?'':'s')+'.');
+ }catch(err){note('Task download failed: '+err.message);}
 });
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));
@@ -3441,57 +3443,19 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 
 <script id="vr-pwa-install-desktop">
 (function(){
-  'use strict';
-  const installBtn=document.getElementById('vr-install-pwa');
-  if(!installBtn)return;
-  let deferredPrompt=null;
-  const standalone=()=>window.matchMedia('(display-mode: standalone)').matches ||
-    window.navigator.standalone===true;
-  function updateState(){
-    if(standalone()){
-      installBtn.textContent='✓ Installed';
-      installBtn.disabled=true;
-      installBtn.title='REGULATORY is installed';
-    }else{
-      installBtn.textContent='📲 Install REGULATORY';
-      installBtn.disabled=false;
-      installBtn.title='Install REGULATORY on this device';
-    }
-  }
-  window.addEventListener('beforeinstallprompt',e=>{
-    e.preventDefault();
-    deferredPrompt=e;
-    updateState();
-  });
-  window.addEventListener('appinstalled',()=>{
-    deferredPrompt=null;
-    updateState();
-  });
-  installBtn.addEventListener('click',async()=>{
-    if(standalone())return;
-    if(deferredPrompt){
-      const prompt=deferredPrompt;
-      deferredPrompt=null;
-      try{
-        await prompt.prompt();
-        await prompt.userChoice;
-      }catch(err){
-        console.warn('Installation prompt unavailable:',err);
-      }
-      updateState();
-      return;
-    }
-    const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||
-      (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    if(ios){
-      alert('In Safari, tap Share and choose Add to Home Screen to install REGULATORY.');
-    }else if(location.protocol==='file:'){
-      alert('To install REGULATORY as a PWA, open the packaged app through HTTPS or localhost. You can still use this desktop HTML directly.');
-    }else{
-      alert('Use your browser menu to install REGULATORY (Chrome/Edge: Install app; Safari on Mac: File > Add to Dock).');
-    }
-  });
-  updateState();
+'use strict';
+const btn=document.getElementById('vr-install-pwa');
+if(!btn)return;
+btn.addEventListener('click',()=>{
+ try{
+  const html='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+  const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+  const a=document.createElement('a');
+  a.href=url;a.download='REGULATORY_Desktop.html';a.style.display='none';
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},60000);
+ }catch(err){alert('Desktop download failed: '+err.message);}
+});
 })();
 </script>
 
